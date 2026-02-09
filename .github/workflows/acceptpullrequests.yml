@@ -1,0 +1,45 @@
+name: Auto Approve PRs with specific file types
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  auto-approve:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v3
+
+      - name: Get changed files
+        id: files
+        run: |
+          CHANGED_FILES=$(git diff --name-only origin/${{ github.base_ref }}...HEAD)
+          echo "changed_files<<EOF" >> $GITHUB_OUTPUT
+          echo "$CHANGED_FILES" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+
+      - name: Check if only allowed file types are changed
+        id: check
+        run: |
+          for file in ${{ steps.files.outputs.changed_files }}; do
+            if [[ ! $file =~ \.(rbxm|rbxmstoremanifest|obj)$ ]]; then
+              echo "Non-allowed file type detected: $file"
+              echo "allowed=false" >> $GITHUB_OUTPUT
+              exit 0
+            fi
+          done
+          echo "allowed=true" >> $GITHUB_OUTPUT
+
+      - name: Auto approve PR
+        if: steps.check.outputs.allowed == 'true'
+        uses: hmarr/auto-approve-action@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Auto merge PR (optional)
+        if: steps.check.outputs.allowed == 'true'
+        uses: pascalgn/automerge-action@v0.15.4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          merge-method: squash
